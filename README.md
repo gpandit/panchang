@@ -7,6 +7,10 @@ Location-accurate Hindu Panchang, calendar, planning and spiritual-lifestyle pla
 
 ---
 
+The web calendar caches each month for seven days by rounded coordinates,
+time zone, ayanamsa and month scheme. After changing any of these settings,
+load the month online once before using it offline.
+
 ## Repository layout
 
 ```

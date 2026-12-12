@@ -112,6 +112,64 @@ describe("fetchMonthCalendar — served from cache when offline", () => {
     localStorageMock.clear();
   });
 
+  const request = { year: 2026, month: 6, lat: 19.076, lon: 72.877, tz: "Asia/Kolkata" };
+
+  it.each([{ tz: "America/New_York" }, { ayanamsa: "raman" }, { monthScheme: "purnimanta" }])(
+    "does not reuse a cached month for %o, even offline",
+    async (change) => {
+      const network = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: JUNE_2026 }),
+      });
+      vi.stubGlobal("fetch", network);
+      await fetchMonthCalendar(request);
+      network.mockRejectedValue(new Error("offline"));
+
+      const result = await fetchMonthCalendar({ ...request, ...change });
+      expect(result.fromCache).toBe(false);
+      expect(result.data).toBeNull();
+      expect(result.error).toBe("offline");
+      expect(network).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it("fetches a different zone online and keeps both months available offline", async () => {
+    const other = { ...request, tz: "America/New_York" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const tz = new URL(url, "https://example.org").searchParams.get("tz");
+        const data = tz ? { ...JUNE_2026, days: [{ ...JUNE_2026.days[0], tz }] } : [];
+        return { ok: true, json: async () => ({ data }) };
+      }),
+    );
+    await fetchMonthCalendar(request);
+    expect((await fetchMonthCalendar(other)).fromCache).toBe(false);
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    for (const params of [request, other]) {
+      const result = await fetchMonthCalendar(params);
+      expect(result.fromCache).toBe(true);
+      expect(result.data?.days[0]?.tz).toBe(params.tz);
+    }
+  });
+
+  it("shares a month with the explicit API defaults", async () => {
+    const network = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: JUNE_2026 }),
+    });
+    vi.stubGlobal("fetch", network);
+    await fetchMonthCalendar(request);
+    const result = await fetchMonthCalendar({
+      ...request,
+      ayanamsa: "lahiri",
+      monthScheme: "amanta",
+    });
+    expect(result.fromCache).toBe(true);
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
   it("returns cached data and fromCache=true when fetch throws", async () => {
     // Seed the cache with a successful response
     vi.stubGlobal(

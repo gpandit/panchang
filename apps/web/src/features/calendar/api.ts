@@ -32,16 +32,19 @@ interface MonthCacheEntry {
   storedAt: number;
 }
 
-function monthCacheKey(
-  year: number,
-  month: number,
-  lat: number,
-  lon: number,
-  scheme: string,
-): string {
-  const gLat = Math.round(lat * 100) / 100;
-  const gLon = Math.round(lon * 100) / 100;
-  return `${MONTH_CACHE_PREFIX}${year}-${String(month).padStart(2, "0")}:${gLat},${gLon}:${scheme}`;
+function monthCacheKey(params: FetchMonthParams): string {
+  // Mirror the month endpoint's defaults. Keep the full IANA zone, since
+  // zones with the same current offset can differ during the requested month.
+  const dimensions = [
+    params.year,
+    params.month,
+    Math.round(params.lat * 100) / 100,
+    Math.round(params.lon * 100) / 100,
+    params.tz,
+    params.ayanamsa || "lahiri",
+    params.monthScheme || "amanta",
+  ];
+  return MONTH_CACHE_PREFIX + JSON.stringify(dimensions);
 }
 
 function readMonthCache(key: string): CalendarMonthData | null {
@@ -92,8 +95,7 @@ export interface FetchMonthResult {
 }
 
 export async function fetchMonthCalendar(params: FetchMonthParams): Promise<FetchMonthResult> {
-  const scheme = params.monthScheme ?? "amanta";
-  const key = monthCacheKey(params.year, params.month, params.lat, params.lon, scheme);
+  const key = monthCacheKey(params);
 
   if (!params.forceRefresh) {
     const cached = readMonthCache(key);
